@@ -101,7 +101,7 @@ const clock=new T.Clock();r.setAnimationLoop(()=>{const s=Math.min(clock.getDelt
 // load the real Ape Swingers maps from index.html next to this file
 async function loadGame(){
   try{
-    status('Loading Ape Swingers maps...');const res=await fetch('index.html',{cache:'no-store'});if(!res.ok)throw 0;
+    status('Loading Ape Swingers maps...');const res=await fetch('/ape-swingers/index.html',{cache:'no-store'});if(!res.ok)throw 0;
     gameCode=await res.text();
     let html=gameCode.replace(/<script src="[^"]*peerjs[^"]*"><\/script>/,'').replace('<head>','<head><script>window.__editor=1<\/script>')
       ;
