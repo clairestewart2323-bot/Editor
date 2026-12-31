@@ -98,18 +98,49 @@ addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProje
 const clock=new T.Clock();r.setAnimationLoop(()=>{const s=Math.min(clock.getDelta(),.05)*(keys.ShiftLeft?20:7);
   if(fly){cam.translateZ(((keys.KeyS?1:0)-(keys.KeyW?1:0))*s);cam.translateX(((keys.KeyD?1:0)-(keys.KeyA?1:0))*s);cam.position.y+=((keys.KeyE?1:0)-(keys.KeyQ?1:0))*s}
   r.render(scene,cam)});
-// load the real Ape Swingers maps from index.html next to this file
+// Load the real Ape Swingers scene from index.html beside this editor.
 async function loadGame(){
+  let frame;
   try{
-    status('Loading Ape Swingers maps...');const res=await fetch('index.html',{cache:'no-store'});if(!res.ok)throw 0;
+    status('Loading Ape Swingers maps...');
+    const res=await fetch('./index.html',{cache:'no-store'});
+    if(!res.ok)throw new Error('index.html returned HTTP '+res.status);
     gameCode=await res.text();
-    let html=gameCode.replace(/<script src="[^"]*peerjs[^"]*"><\/script>/,'').replace('<head>','<head><script>window.__editor=1<\/script>')
-      ;
-    const f=document.createElement('iframe');f.style.cssText='position:fixed;left:-900px;width:600px;height:400px';f.srcdoc=html;document.body.appendChild(f);
-    for(let i=0;i<100&&!f.contentWindow?.__maps;i++)await new Promise(res=>setTimeout(res,300));
-    const g=new T.ObjectLoader().parse(f.contentWindow.__maps());f.remove();
-    [...g.children].forEach((o,i)=>add(o,o.name||o.geometry.type.replace(/(Buffer)?Geometry/,'')+' '+i,{k:o.userData.k}));status('Game maps loaded');
-  }catch(e){status('Could not load the game. Put editor.html next to index.html on GitHub.')}
+    if(!/<script\b/i.test(gameCode))throw new Error('index.html does not contain a game script');
+
+    // Run the game in an isolated frame, but skip its saved-map auto-loader and networking.
+    let html=gameCode
+      .replace(/<script\b(?=[^>]*\bsrc=["'][^"']*peerjs[^"']*["'])[^>]*>\s*<\/script>/i,'')
+      .replace(/<head([^>]*)>/i,'<head$1><script>window.__editor=1;window.__editorError="";window.addEventListener("error",e=>window.__editorError=e.message+" (line "+e.lineno+")");<\/script>');
+    frame=document.createElement('iframe');
+    frame.style.cssText='position:fixed;left:-10000px;top:0;width:640px;height:480px;border:0';
+    frame.srcdoc=html;
+    document.body.appendChild(frame);
+
+    // Wait for the game script to finish defining its map-export function.
+    const deadline=Date.now()+60000;
+    while(Date.now()<deadline){
+      const w=frame.contentWindow;
+      if(w&&typeof w.__maps==='function')break;
+      if(w&&w.__editorError)throw new Error('Game script error: '+w.__editorError);
+      await new Promise(res=>setTimeout(res,200));
+    }
+    const w=frame.contentWindow;
+    if(!w||typeof w.__maps!=='function')throw new Error(w&&w.__editorError||'The game did not expose window.__maps() within 60 seconds');
+    const exported=w.__maps();
+    const g=new T.ObjectLoader().parse(exported);
+    if(!g||!Array.isArray(g.children))throw new Error('The game returned invalid map data');
+    frame.remove();frame=null;
+    g.children.forEach((o,i)=>{
+      const fallback=o.geometry?.type?.replace(/(Buffer)?Geometry/,'')||(o.isGroup?'Group':'Object');
+      add(o,o.name||fallback+' '+i,{k:o.userData&&o.userData.k});
+    });
+    status('Game maps loaded ('+g.children.length+' objects)');
+  }catch(e){
+    if(frame)frame.remove();
+    console.error('Ape Swingers map import failed:',e);
+    status('Map import failed: '+(e&&e.message?e.message:'unknown error'));
+  }
 }
 inspect();loadGame();
 </script></body></html>
